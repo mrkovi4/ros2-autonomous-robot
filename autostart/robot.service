@@ -1,0 +1,19 @@
+# systemd unit that starts the robot on boot.
+#   sudo cp ~/robot_autostart/robot.service /etc/systemd/system/ && sudo systemctl daemon-reload
+#   sudo systemctl enable robot    # start on boot
+#   sudo systemctl disable robot   # for development from the laptop
+#   journalctl -u robot -f
+[Unit]
+Description=Robot: Studica driver + lidar + cover_all (waits for the START button)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=vmx
+WorkingDirectory=/home/vmx
+ExecStart=/bin/bash /home/vmx/robot_autostart/start_robot.sh
+KillMode=control-group
+Restart=no
+
+[Install]
+WantedBy=multi-user.target

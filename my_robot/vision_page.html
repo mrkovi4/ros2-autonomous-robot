@@ -1,0 +1,136 @@
+<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Камера робота</title><style>
+body{font-family:sans-serif;background:#1e1e1e;color:#eee;margin:0;padding:10px}
+.wrap{display:flex;flex-wrap:wrap;gap:14px}
+img{width:640px;max-width:100%;border:1px solid #555;cursor:crosshair;background:#000}
+.panel{min-width:300px;flex:1;max-width:460px}
+button,select,input{font-size:15px;padding:5px 9px;margin:2px;border-radius:5px;border:1px solid #666;
+ background:#333;color:#eee}
+button.on{background:#2a6;border-color:#2a6}
+.row{display:flex;align-items:center;gap:6px;margin:4px 0}
+.row label{width:62px}.row input[type=range]{flex:1}.row span{width:34px;text-align:right}
+table{border-collapse:collapse;width:100%;font-size:13px;margin-top:8px}
+td,th{border-bottom:1px solid #444;padding:3px 4px;text-align:left}
+.hint{color:#aaa;font-size:13px;margin:6px 0}#msg,#lmsg{color:#6c6;min-height:18px}
+.learn{max-width:640px;border-top:1px solid #555;margin-top:10px;padding-top:4px}
+.learn h3{margin:6px 0}.err{color:#f66!important}a{color:#8cf}
+</style></head><body>
+<div class="wrap">
+ <div><img id="img" src="/stream"><div class="hint">Режим «Маска»: КЛИКНИ по предмету — цвет подберётся сам.</div>
+  <div class="learn"><h3>Обучение предметов (телефон, батарейка...)</h3>
+   <div class="row">Режим <select id="lmode" onchange="lmode()"><option value="">выключено</option>
+    <option value="frame">что в рамке (весь кадр / roi)</option><option value="objects">предметы на фоне</option></select>
+    <button onclick="bg()">Фон: кликнуть по полу</button></div>
+   <div class="hint" id="lfeat"></div>
+   <div class="row"><input id="lcls" placeholder="класс латиницей: phone" size="18">
+    <button onclick="snap(1)">📷 Снять 1</button><button onclick="snap(20)">📷 Снять 20 (4 с)</button></div>
+   <table><thead><tr><th>класс</th><th>примеров</th><th></th></tr></thead><tbody id="lcl"></tbody></table>
+   <div class="row"><button onclick="train()">🧠 Обучить</button></div>
+   <div id="lmsg"></div>
+   <div class="hint">1) Режим. «Предметы на фоне» — сначала «Фон» и клик по полу: в маске белым должны
+    быть ТОЛЬКО предметы. 2) Впиши класс, положи предмет, «Снять 20» и медленно поворачивай/двигай его
+    (разные стороны, места, расстояния). 3) Так — для каждого предмета; для режима «что в рамке» добавь
+    класс <b>empty</b> (пусто). 4) «Обучить» — смотри «экзамен»: меньше 80% — доснять примеры.
+    Фиолетовая рамка = узнанный предмет и уверенность.</div>
+   <h3>Доводка по камере (перед захватом)</h3>
+   <div class="hint" id="alnow">…</div>
+   <div class="row"><button onclick="al('empty')">1) Пусто (свои детали)</button>
+    <button onclick="al('ref')">2) Предмет здесь = ровно</button><button onclick="al('reset')">сброс</button></div>
+   <div class="hint">Режим «что в рамке». Захват на высоте ОСМОТРА, губки РАСКРЫТЫ. 1) пьедестал пустой → «Пусто».
+    2) предмет на пьедестал, робот так, чтобы губки при опускании встали ровно вокруг → «Ровно» (зелёный крест).
+    Малиновая рамка — где предмет сейчас. Только цветные предметы.</div>
+   <h3>Маркеры (ArUco)</h3>
+   <div class="hint" id="mknow">…</div>
+   <div class="row"><button onclick="mrem(1)">Маркер 1: запомнить</button><button onclick="mrem(2)">Маркер 2</button>
+    <button onclick="mrem(3)">Маркер 3</button><button onclick="mrem(4)">4</button><button onclick="mrem(5)">5</button>
+    <button onclick="mforget()">забыть все</button></div>
+   <div class="hint">Покажи камере маркер №1 целиком (жёлтые рамки на кодах) → «Маркер 1: запомнить». Так каждый.
+    Дальше на экране и в /vision/marker будет его номер. Привязка — в ~/markers.yaml.</div>
+  </div></div>
+ <div class="panel">
+  <div class="row"><select id="col"></select>
+   <button id="bOv" onclick="view('overlay')">Обзор</button>
+   <button id="bMk" onclick="view('mask')">Маска</button></div>
+  <div class="row"><input id="newc" placeholder="новый цвет (purple)" size="14">
+   <button onclick="add()">+</button><button onclick="del()">удалить</button></div>
+  <div id="sl"></div>
+  <div class="row"><button onclick="save()">💾 Сохранить в colors.yaml</button></div>
+  <div id="msg"></div>
+  <div class="hint">H — оттенок (0..179, красный у краёв: H от 170 до 8 = «через ноль»).
+   S — насыщенность (поднять, если ловит серое/белое). V — яркость (поднять, если ловит тени).
+   Цель: в «Маске» белым обведён ТОЛЬКО предмет. Не забудь «Сохранить».</div>
+  <div id="fps" class="hint"></div>
+  <table><thead><tr><th>что</th><th>x</th><th>y низ</th><th>площ.</th><th>форма</th><th>h/w</th></tr></thead>
+  <tbody id="objs"></tbody></table>
+ </div></div>
+<script>
+const N=['H min','H max','S min','S max','V min','V max'],MX=[179,179,255,255,255,255];
+let st=null,busy=0,tmr=null;
+const sl=document.getElementById('sl');
+N.forEach((n,i)=>{sl.insertAdjacentHTML('beforeend',`<div class="row"><label>${n}</label>
+ <input type="range" id="r${i}" min="0" max="${MX[i]}"><span id="v${i}"></span></div>`);
+ document.getElementById('r'+i).oninput=()=>{document.getElementById('v'+i).textContent=
+ document.getElementById('r'+i).value;clearTimeout(tmr);tmr=setTimeout(push,80);};});
+function vals(){return N.map((_,i)=>+document.getElementById('r'+i).value)}
+function setSl(lo,hi){const a=[lo[0],hi[0],lo[1],hi[1],lo[2],hi[2]];
+ a.forEach((v,i)=>{document.getElementById('r'+i).value=v;document.getElementById('v'+i).textContent=v;});}
+function push(){const v=vals(),c=document.getElementById('col').value;busy=Date.now();
+ fetch(`/api/set?color=${c}&lo=${v[0]},${v[2]},${v[4]}&hi=${v[1]},${v[3]},${v[5]}`);}
+function msg(t){document.getElementById('msg').textContent=t;}
+function view(m){fetch(`/api/view?mode=${m}&color=${document.getElementById('col').value}`).then(load);}
+document.getElementById('col').onchange=()=>{const c=document.getElementById('col').value;
+ fetch(`/api/view?color=${c}`).then(()=>load(true));};
+function add(){const n=document.getElementById('newc').value.trim();if(!n)return;
+ fetch('/api/add?name='+encodeURIComponent(n)).then(()=>{view('mask');load(true);msg('кликни по предмету')});}
+function del(){const c=document.getElementById('col').value;if(!confirm('удалить '+c+'?'))return;
+ fetch('/api/del?name='+c).then(()=>load(true));}
+function save(){fetch('/api/save').then(r=>r.json()).then(j=>msg('сохранено: '+j.file));}
+document.getElementById('img').onclick=e=>{const r=e.target.getBoundingClientRect();
+ const x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
+ fetch(`/api/pick?x=${x}&y=${y}`).then(r=>r.json()).then(j=>{if(j.lo){setSl(j.lo,j.hi);
+ msg(`HSV в точке: ${j.hsv.join(', ')} — подправь ползунки и сохрани`);busy=Date.now();}});
+ if(st&&st.view!=='mask')view('mask');};
+function lm(t,err){const e=document.getElementById('lmsg');e.textContent=t;e.className=err?'err':'';}
+function api(u,ok){return fetch(u).then(r=>r.json().then(j=>{if(!r.ok){lm(j.error||'ошибка',1);}
+ else{if(ok)lm(ok);load(true);}return j;}));}
+function lmode(){api('/api/learn?mode='+document.getElementById('lmode').value);}
+function bg(){api('/api/add?name=_background').then(()=>api('/api/view?mode=mask&color=_background',
+ 'кликни по ПОЛУ: белым останутся только предметы (подправь ползунки, «Сохранить» цвета)'));}
+function cls(){return document.getElementById('lcls').value.trim().toLowerCase();}
+function snap(n){api(`/api/snap?cls=${encodeURIComponent(cls())}&n=${n}`);}
+function train(){api('/api/train','обучаю...');}
+function mrem(n){api('/api/marker?n='+n,'маркер '+n+' запомнен');}
+function al(d){if(d==='reset'&&!confirm('сбросить калибровку доводки?'))return;
+ api('/api/align?do='+d,{empty:'свои детали запомнены',ref:'«ровно» запомнено',reset:'сброшено'}[d]);}
+function mforget(){if(confirm('забыть привязку всех маркеров?'))api('/api/marker?forget=1','маркеры забыты');}
+function pickc(c){document.getElementById('lcls').value=c;}
+function undo(c){api('/api/undo?cls='+c,c+': последний пример удалён');}
+function ldel(c){if(confirm('удалить ВСЕ примеры '+c+'?'))api('/api/ldel?cls='+c,c+' удалён');}
+function load(force){fetch('/api/state').then(r=>r.json()).then(s=>{st=s;
+ const L=s.learn,lmEl=document.getElementById('lmode');if(document.activeElement!==lmEl)lmEl.value=L.mode;
+ document.getElementById('lfeat').textContent=(L.feat==='classic'?'«Глаза»: classic (нет файла нейросети — хуже, см. vision_learn.py)'
+  :'«Глаза»: нейросеть '+L.feat)+(L.model.length?' · обучено: '+L.model.join(', '):' · ещё не обучено')+(L.busy?' · занято…':'');
+ if(L.stale&&!L.busy)lm(L.stale,true);
+ else if(L.msg){const e=document.getElementById('lmsg');if(e.className!=='err'||L.busy)lm(L.msg,/ошибка|не вижу|сначала|УСТАРЕЛА/.test(L.msg));}
+ document.getElementById('lcl').innerHTML=Object.entries(L.counts).map(([c,n])=>`<tr><td><a href="#" onclick="pickc('${c}');return false">${c}</a></td>
+  <td>${n}</td><td><button onclick="undo('${c}')">−1</button><button onclick="ldel('${c}')">удалить</button></td></tr>`).join('')
+  ||'<tr><td colspan=3>примеров пока нет</td></tr>';
+ const sel=document.getElementById('col'),names=Object.keys(s.colors);
+ if(force||sel.options.length!==names.length){sel.innerHTML=names.map(n=>`<option>${n}</option>`).join('');}
+ sel.value=s.sel;
+ document.getElementById('bOv').className=s.view==='overlay'?'on':'';
+ document.getElementById('bMk').className=s.view==='mask'?'on':'';
+ if(force||Date.now()-busy>1500){const c=s.colors[s.sel];if(c)setSl(c.lo,c.hi);}
+ const A=s.align;document.getElementById('alnow').textContent=(A.ref?'«ровно»: x '+A.ref[0].toFixed(2)+', y '+A.ref[1].toFixed(2):'НЕ откалибровано')+
+  (A.ignore?' · свои детали убраны':' · свои детали не заданы')+' · сейчас: '+(A.now?('x '+A.now[0].toFixed(2)+', y '+A.now[1].toFixed(2)+
+  (A.err?' → ошибка '+A.err[0].toFixed(2)+', '+A.err[1].toFixed(2):'')):'цветного предмета не вижу');
+ const M=s.markers;document.getElementById('mknow').textContent=!M.on?'маркеры выключены (нет cv2.aruco)':
+  ('сейчас: '+(M.ids.length?('коды '+M.ids.join(',')+' → '+M.label):'маркера не вижу')+' · привязано: '+
+  (Object.entries(M.map).map(([k,v])=>'№'+k+'='+v.join(',')).join('; ')||'ничего'));
+ document.getElementById('fps').textContent=s.fps+' кадров/с';
+ document.getElementById('objs').innerHTML=s.objects.map(o=>`<tr><td>${o.label?('<b>'+o.label+'</b> '+Math.round(o.conf*100)+'%'+(o.sim!==undefined?' похож '+(o.sim>=0?'+':'')+o.sim.toFixed(2):'')):o.color}</td><td>${o.x.toFixed(2)}</td>
+ <td>${o.bottom.toFixed(2)}</td><td>${(o.area*100).toFixed(1)}%</td><td>${o.shape}</td><td>${o.aspect}</td></tr>`).join('')
+ ||'<tr><td colspan=6>ничего не вижу</td></tr>';});}
+load(true);setInterval(load,500);
+</script></body></html>

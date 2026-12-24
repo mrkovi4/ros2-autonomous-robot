@@ -1,0 +1,51 @@
+# Example per-field settings. Copy to the robot: cp config/mission.yaml ~/mission.yaml
+# Launch files load ~/mission.yaml last, so it overrides base_diff.yaml.
+# Use floats with a decimal point (1.0, not 1). Commented lines show what else can be changed.
+
+# Field coverage (competition.launch)
+cover_all:
+  ros__parameters:
+    field: [3.68, 0.4, 0.34, 1.55]  # m from the robot center at start to the outer walls:
+                                    # forward, back, left, right; re-measure if the start changes
+    time_limit: 600.0               # s, then go home
+    speed: 0.20
+
+# gripper:
+#   ros__parameters:
+#     close_angle: -90.0            # larger = tighter
+#     enc_travel: 3598.0            # after re-calibration
+#     tilt_forward_angle: 80.0
+
+# Pick-and-place run (mission.launch); the route comes from ~/teach.yaml.
+mission:
+  ros__parameters:
+    targets: ['blue_cube']          # camera classes to take, [''] = all
+    # order: [2, 1, 3, 4]           # pedestal order, default = as recorded
+    lift_travel_m: 0.20             # m between the limit switches
+    grab_height_m: 0.024
+    look_height_m: 0.10             # train the camera at this height
+    drop_height_m: 0.024
+    ped_reach: 0.29                 # m, robot center to pedestal center at the grasp pose
+    grab_offset_m: 0.0              # jaws short of the object -> +0.03, past it -> -0.03
+    return_time: 780.0              # s, no new pedestals after this
+    time_limit: 870.0               # s, hard stop
+    # marker_start: true            # look at a marker at the start
+    # marker_targets: ['1:cube', '2:cylinder,pepper', '3:']
+    # align_max_deg: 8.0            # less turning during alignment in tight spots (default 15)
+    # reapproach: 1                 # back off and approach again if alignment fails, 0 = off
+    # points_only: true             # just visit the recorded points in `order` and return
+    # point_wait: 1.0
+    # replay:
+    #   speed: 0.15
+
+# vision:
+#   ros__parameters:
+#     novelty: 0.08                 # known objects often "unknown" -> 0.12; X not detected -> 0.05
+#     min_conf: 0.6
+
+# Autonomous tasks (explore.launch); task parameters are prefixed with "task."
+# explore:
+#   ros__parameters:
+#     task.targets: ['red', 'blue']
+#     task.order: [2, 1, 3]
+#     task.time_limit: 840.0

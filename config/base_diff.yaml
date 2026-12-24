@@ -1,0 +1,101 @@
+# Robot constants for the DSK2026 tank base: motors, odometry, lidar, gripper, footprint.
+# Loaded by every launch file; ~/mission.yaml overrides it.
+# Use floats with a decimal point (0.0, not 0), ROS is strict about parameter types.
+
+diff_drive:
+  ros__parameters:
+    left_topic: /titan0/m_0/cmd     # M0, rear left
+    right_topic: /titan0/m_1/cmd    # M1, front right
+    left_sign: 1.0
+    right_sign: -1.0                # right side is mounted mirrored
+    track: 0.38                     # m, wheel track from the drawing
+    max_speed: 1.0                  # m/s at command 1.0, not measured
+    dead_zone: 0.16                 # increase if the robot starts moving too late
+
+odom:
+  ros__parameters:
+    enc_topics: [/titan0/m_0/encoder, /titan0/m_1/encoder]   # [left, right]
+    enc_sign: [1.0, -1.0]
+    track: 0.38
+    m_per_tick: 0.0002146           # calibrate by driving 1 m
+    imu_sign: 1.0                   # counter-clockwise -> yaw grows
+
+# Lidar mounting, read by nav.launch.py (not a node; ros__parameters keeps the file valid for ROS).
+laser_tf:
+  ros__parameters:
+    x: 0.17                         # m, lidar 17 cm in front of the center
+    y: 0.0
+    z: 0.20                         # m, beam height
+    # Rotation from what scan_check shows:
+    #   scan_mirror true,  front_offset 180 -> pitch pi
+    #   scan_mirror false, front_offset 0   -> all zero
+    #   scan_mirror false, front_offset 180 -> yaw pi
+    #   scan_mirror true,  front_offset 0   -> roll pi
+    pitch: 3.14159265               # mounted upside down
+    roll: 0.0
+    yaw: 0.0
+
+scan_filter:
+  ros__parameters:
+    front_offset: 180.0
+    scan_mirror: true
+    # Whole rear half up to 0.45 m. The lidar is at the front, so the rear of the robot is
+    # 0.37-0.43 m away; a tighter mask from scan_check dump (default dump_range 0.30) left it
+    # visible as walls around the robot. Re-measure with -p dump_range:=0.47.
+    body_mask: [100.0, -100.0, 0.45]
+
+# ros2 run my_robot scan_check --ros-args --params-file config/base_diff.yaml
+scan_check:
+  ros__parameters:
+    front_offset: 180.0
+    scan_mirror: true
+    body_mask: [100.0, -100.0, 0.45]
+
+# Lift: Titan M2 motor with encoder and limit switches on DIO 10/11; claw servo on pin 15.
+# These values take precedence over the defaults in gripper.py.
+gripper:
+  ros__parameters:
+    lift_motor_topic: /titan0/m_2/cmd
+    lift_enc_topic: /titan0/m_2/encoder
+    lift_motor_dir: 1.0
+    lift_power_up: 0.5              # 0..1, lifts the gripper weight
+    lift_power_down: 0.4
+    lift_power_min: 0.3             # near the ends and for fine positioning
+    lift_hold: 0.0                  # 0.05..0.15 if the lift sags
+    enc_travel: 3492.0              # ticks for the full 20 cm travel (calibrate)
+    enc_sign: 1.0                   # ticks grow when moving up
+    open_angle: -200.0              # deg
+    close_angle: -90.0              # deg, larger = tighter (-100 was too weak)
+    tilt_down_angle: 0.0            # deg, camera looks down at the jaws (servo pin 16)
+    tilt_forward_angle: 80.0        # deg, claw up, camera looks forward at markers
+    top_invert: false               # both switches read true when pressed
+    bottom_invert: false
+
+# Gamepad mapping for the gripper; joy_gripper logs the pressed numbers. -1 = unused.
+joy_gripper:
+  ros__parameters:
+    axis_lift: 7                    # D-pad up/down, hold to move the lift
+    axis_grip: 6                    # D-pad left/right: open/close
+    lift_axis_dir: 1.0              # -1.0 if D-pad up moves the lift down
+    btn_open: 0
+    btn_close: 1
+    btn_down: 2
+    btn_up: 3
+
+cover_all:
+  ros__parameters:
+    robot_radius: 0.30              # turning circle: hypot(rear 0.20, side 0.215) + margin
+    half_length: 0.192              # center to the front of the frame
+    half_width: 0.215               # center to the outer wheel edge
+    front_length: 0.0               # 0 = half_length
+    rear_length: 0.20               # center to the rear edge
+    narrow_radius: 0.235            # half width + skew allowance for narrow mode
+    hard_margin: 0.04
+    visit_tol: 0.15
+    cover_cell: 0.30
+    edge_bonus: 0.0
+    laser_x: 0.17                   # = laser_tf.x
+    laser_y: 0.0
+    front_offset: 180.0             # same as scan_filter
+    scan_mirror: true
+    body_mask: [100.0, -100.0, 0.45]
